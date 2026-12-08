@@ -292,8 +292,8 @@ pub module HalfbandUpsampler::<COEFFICIENT_SET: HalfbandCoefficientSet = Halfban
 
 /// HalfbandUpsamplerのDC応答とodd位相の遅延恒等を検証
 ///
-/// 係数setは`Halfband39Q1_17`を使い、DCゲインがちょうど1 + 2^-16になることを利用する。
-/// 39 tap setの係数和は2 * sum(VALUES) = 2^17 + 2なので、DC入力Vに対するeven phase出力はV + (V >> 16)に剰余なしで一致する。
+/// 係数setは`Halfband39Q1_17`を使い、pair和の正規化でDCゲインがちょうど1になることを利用する。
+/// 39 tap setのpair和は2^16に正規化しているので、DC入力Vに対するeven phase出力はVに一致する。
 /// odd phaseは中央tapを通過した入力の遅延恒等で、入力からDELAY (PAIR_COUNT - 1) frame前の値をそのまま出力する。
 /// 判定はDCフェーズをHISTORY_LENGTH (20) frame分投入した後の出力で行い、起動過渡の不定値(history初期値)は対象外とする。
 #[test(test_halfband_upsampler)]
@@ -350,14 +350,8 @@ module test_halfband_upsampler {
             }
             clk.next(1);
         }
-        $assert(
-            output_samples[0].raw == Q4_23::ONE + (Q4_23::ONE >>> 16),
-            "halfband even phase DC gain (ch0) mismatch",
-        );
-        $assert(
-            output_samples[1].raw == Q4_23::NEG_ONE + (Q4_23::NEG_ONE >>> 16),
-            "halfband even phase DC gain (ch1) mismatch",
-        );
+        $assert(output_samples[0].raw == Q4_23::ONE, "halfband even phase DC gain (ch0) mismatch");
+        $assert(output_samples[1].raw == Q4_23::NEG_ONE, "halfband even phase DC gain (ch1) mismatch");
         clk.next(1);
         $assert(output_samples[0].raw == Q4_23::ONE, "halfband odd phase identity (ch0) mismatch");
         $assert(output_samples[1].raw == Q4_23::NEG_ONE, "halfband odd phase identity (ch1) mismatch");
@@ -399,7 +393,7 @@ module test_halfband_upsampler {
 
 /// 4ch構成で`Halfband103Q1_17`を使い、DC応答とodd位相の遅延恒等を検証
 ///
-/// 103 tap setの係数和はsum(VALUES) = 2^16 - 1なので、DC入力Vに対するeven phase出力はV - (V >> 16)に剰余なしで一致する。
+/// 103 tap setのpair和は2^16に正規化しているので、DC入力Vに対するeven phase出力はVに一致する。
 /// odd phaseは入力からDELAY (PAIR_COUNT - 1) frame前の値をそのまま出力する。
 /// 判定はDCフェーズをHISTORY_LENGTH (52) frame分投入した後の出力で行い、起動過渡の不定値(history初期値)は対象外とする。
 #[test(test_halfband_upsampler_4ch)]
@@ -459,11 +453,11 @@ module test_halfband_upsampler_4ch {
             }
             clk.next(1);
         }
-        // 103 tap setのeven DC gainは 1 - 2^-16
-        $assert(output_samples[0].raw == Q4_23::ONE - 27'sd128, "halfband 4ch even phase DC gain (ch0) mismatch");
-        $assert(output_samples[1].raw == Q4_23::NEG_ONE + 27'sd128, "halfband 4ch even phase DC gain (ch1) mismatch");
-        $assert(output_samples[2].raw == 27'sd4_194_240, "halfband 4ch even phase DC gain (ch2) mismatch");
-        $assert(output_samples[3].raw == -27'sd4_194_240, "halfband 4ch even phase DC gain (ch3) mismatch");
+        // 103 tap setのeven DC gainは1
+        $assert(output_samples[0].raw == Q4_23::ONE, "halfband 4ch even phase DC gain (ch0) mismatch");
+        $assert(output_samples[1].raw == Q4_23::NEG_ONE, "halfband 4ch even phase DC gain (ch1) mismatch");
+        $assert(output_samples[2].raw == 27'sd4_194_304, "halfband 4ch even phase DC gain (ch2) mismatch");
+        $assert(output_samples[3].raw == -27'sd4_194_304, "halfband 4ch even phase DC gain (ch3) mismatch");
         clk.next(1);
         $assert(output_samples[0].raw == Q4_23::ONE, "halfband 4ch odd phase identity (ch0) mismatch");
         $assert(output_samples[1].raw == Q4_23::NEG_ONE, "halfband 4ch odd phase identity (ch1) mismatch");
@@ -618,7 +612,7 @@ module test_halfband_upsampler_8ch {
         rst.assert();
         clk.next(1);
 
-        // 103 tap setのDCゲインは 1 - 2^-16 なので、even phaseは入力から V>>16 を引いた値になる。
+        // 103 tap setのDCゲインは1なので、even phaseは入力と同じ値になる。
         for _frame in 0..60 {
             for _i in 0..400 {
                 if input_ready {
@@ -645,10 +639,10 @@ module test_halfband_upsampler_8ch {
             }
             clk.next(1);
         }
-        $assert(output_samples[0].raw == Q4_23::ONE - 27'sd128, "8ch even phase CH0 mismatch");
-        $assert(output_samples[1].raw == Q4_23::NEG_ONE + 27'sd128, "8ch even phase CH1 mismatch");
-        $assert(output_samples[2].raw == 27'sd4_194_240, "8ch even phase CH2 mismatch");
-        $assert(output_samples[3].raw == -27'sd4_194_240, "8ch even phase CH3 mismatch");
+        $assert(output_samples[0].raw == Q4_23::ONE, "8ch even phase CH0 mismatch");
+        $assert(output_samples[1].raw == Q4_23::NEG_ONE, "8ch even phase CH1 mismatch");
+        $assert(output_samples[2].raw == 27'sd4_194_304, "8ch even phase CH2 mismatch");
+        $assert(output_samples[3].raw == -27'sd4_194_304, "8ch even phase CH3 mismatch");
         $assert(output_samples[4].raw == 27'sd1000, "8ch even phase CH4 mismatch");
         $assert(output_samples[5].raw == -27'sd1000, "8ch even phase CH5 mismatch");
         $assert(output_samples[6].raw == 27'sd2000, "8ch even phase CH6 mismatch");
@@ -672,9 +666,9 @@ module test_halfband_upsampler_8ch {
 
 /// 2段cascade(S1=103tap → BurstFifo → S2=39tap)のDC応答とburst伝搬を検証
 ///
-/// DC入力Vに対するS1のeven出力は V - 2^-16 (E)、odd出力はV(遅延恒等)である。
-/// S2の入力はEとVが交互に並ぶため、対称pairの和は常に E+V で一定になり、S2のeven出力は round((E+V) * sum(VALUES_39) / 2^17) に一致する。
-/// S2のodd出力は入力からDELAY(9) frame前の値で、EとVが交互に現れる。
+/// DC入力Vに対するS1のeven/odd出力はともにV(遅延恒等)である。
+/// S2の入力は常にVなので、対称pairの和は2Vで一定になり、S2のeven出力は round(2V * sum(VALUES_39) / 2^17) に一致する。
+/// S2のodd出力は入力からDELAY(9) frame前の値で、常にVになる。
 /// 段間のBurstFifoはS1の2クロックburstを欠落・順序反転なくS2へ渡す。
 #[test(test_halfband_upsampler_cascade)]
 module test_halfband_upsampler_cascade {
@@ -764,18 +758,15 @@ module test_halfband_upsampler_cascade {
             clk.next(1);
         }
 
-        // S2のeven出力は round((E+V) * 65537 / 2^17)。
-        // ch0: V=2^23 → 8_388_672、ch1: -8_388_672、ch2: 4_194_336、ch3: -4_194_336
-        $assert(output_samples[0].raw == 27'sd8_388_672, "cascade even output (ch0) must be V + 64");
-        $assert(output_samples[1].raw == -27'sd8_388_672, "cascade even output (ch1) must be -(V + 64)");
-        $assert(output_samples[2].raw == 27'sd4_194_336, "cascade even output (ch2) must be V + 32");
-        $assert(output_samples[3].raw == -27'sd4_194_336, "cascade even output (ch3) must be -(V + 32)");
+        // S1のeven/oddがともにVなので、S2のeven出力は round(2V * 65536 / 2^17) = V。
+        $assert(output_samples[0].raw == Q4_23::ONE, "cascade even output (ch0) must be V");
+        $assert(output_samples[1].raw == Q4_23::NEG_ONE, "cascade even output (ch1) must be -V");
+        $assert(output_samples[2].raw == 27'sd4_194_304, "cascade even output (ch2) must be V");
+        $assert(output_samples[3].raw == -27'sd4_194_304, "cascade even output (ch3) must be -V");
 
-        // S2のodd出力はE(= V - V>>16)とV(遅延恒等)が交互に現れる
+        // S1のeven/oddがともにVになるため、S2のodd出力は常にVになる
         var seen_odd_v: logic;
-        var seen_odd_e: logic;
         seen_odd_v = 1'b0;
-        seen_odd_e = 1'b0;
         for _burst in 0..4 {
             for _i in 0..200 {
                 if output_valid {
@@ -788,33 +779,19 @@ module test_halfband_upsampler_cascade {
             let odd0: logic<27> = output_samples[0].raw;
             if odd0 == Q4_23::ONE {
                 seen_odd_v = 1'b1;
-            } else if odd0 == Q4_23::ONE - 27'sd128 {
-                seen_odd_e = 1'b1;
             }
-            $assert(
-                odd0 == Q4_23::ONE || odd0 == Q4_23::ONE - 27'sd128,
-                "cascade odd output (ch0) must be V or V - 2^-16",
-            );
+            $assert(odd0 == Q4_23::ONE, "cascade odd output (ch0) must be V");
             let odd1: logic<27> = output_samples[1].raw;
-            $assert(
-                odd1 == Q4_23::NEG_ONE || odd1 == Q4_23::NEG_ONE + 27'sd128,
-                "cascade odd output (ch1) must be -V or -(V - 2^-16)",
-            );
+            $assert(odd1 == Q4_23::NEG_ONE, "cascade odd output (ch1) must be -V");
             let odd2: logic<27> = output_samples[2].raw;
-            $assert(
-                odd2 == 27'sd4_194_304 || odd2 == 27'sd4_194_240,
-                "cascade odd output (ch2) must be V or V - 2^-16",
-            );
+            $assert(odd2 == 27'sd4_194_304, "cascade odd output (ch2) must be V");
             let odd3: logic<27> = output_samples[3].raw;
-            $assert(
-                odd3 == -27'sd4_194_304 || odd3 == -27'sd4_194_240,
-                "cascade odd output (ch3) must be -V or -(V - 2^-16)",
-            );
+            $assert(odd3 == -27'sd4_194_304, "cascade odd output (ch3) must be -V");
             clk.next(1);
             $assert(!output_valid, "cascade output must be a two-cycle burst");
             clk.next(1);
         }
-        $assert(seen_odd_v && seen_odd_e, "cascade odd outputs must alternate between V and V - 2^-16");
+        $assert(seen_odd_v, "cascade odd output must be V");
         $finish();
     }
 }
@@ -940,10 +917,10 @@ module test_halfband_upsampler_burst_input {
             }
             clk.next(1);
         }
-        $assert(output_samples[0].raw == 27'sd8_388_672, "burst input cascade even output (ch0) must be V + 64");
-        $assert(output_samples[1].raw == -27'sd8_388_672, "burst input cascade even output (ch1) must be -(V + 64)");
-        $assert(output_samples[2].raw == 27'sd4_194_336, "burst input cascade even output (ch2) must be V + 32");
-        $assert(output_samples[3].raw == -27'sd4_194_336, "burst input cascade even output (ch3) must be -(V + 32)");
+        $assert(output_samples[0].raw == Q4_23::ONE, "burst input cascade even output (ch0) must be V");
+        $assert(output_samples[1].raw == Q4_23::NEG_ONE, "burst input cascade even output (ch1) must be -V");
+        $assert(output_samples[2].raw == 27'sd4_194_304, "burst input cascade even output (ch2) must be V");
+        $assert(output_samples[3].raw == -27'sd4_194_304, "burst input cascade even output (ch3) must be -V");
         $finish();
     }
 }

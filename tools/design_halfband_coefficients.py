@@ -3,6 +3,7 @@
 
 外部パッケージを使わず、Kaiser窓付きsincからhalfband係数を生成する。
 halfband補間器の係数は2倍補間用にDCゲイン2へ正規化する。
+量子化後はpair和を2^(width-2)へ再正規化し、even相のDCゲインを1に固定する。
 """
 
 from __future__ import annotations
@@ -65,7 +66,13 @@ def design_halfband(taps: int, beta: float) -> list[float]:
     ]
 
 
-def quantize(coefficients: list[float], width: int) -> list[int]:
+def quantize(
+    coefficients: list[float],
+    width: int,
+    sample_rate: float,
+    passband_hz: float,
+    stopband_hz: float,
+) -> list[int]:
     # 18bit係数はgndless_fixedpointのQ1.17と揃える。
     # Q1.(width-1)のスケールで、+1.0未満の全係数が収まる。
     # 中心係数1.0はQ1.17で表現できない (MAX=1.0-2^-17) が、odd phaseは
@@ -73,7 +80,40 @@ def quantize(coefficients: list[float], width: int) -> list[int]:
     scale = 1 << (width - 1)
     limit = (1 << (width - 1)) - 1
     minimum = -(1 << (width - 1))
-    return [max(minimum, min(limit, round_away_from_zero(value * scale))) for value in coefficients]
+    quantized = [max(minimum, min(limit, round_away_from_zero(value * scale))) for value in coefficients]
+
+    # even phaseのDCゲインは非ゼロpair係数の和の2倍で決まる。
+    # halfbandの対称性からpair数は(taps+1)/4で、pair係数はq[0], q[2], ... にある。
+    # 量子化誤差の差分を1個のpairへ寄せてpair和を2^(width-2)にし、DCゲインを1に固定する。
+    taps = len(quantized)
+    pair_count = (taps + 1) // 4
+    target_pair_sum = 1 << (width - 2)
+    pair_sum = sum(quantized[2 * index] for index in range(pair_count))
+    delta = target_pair_sum - pair_sum
+    if delta == 0:
+        return quantized
+
+    # どのpairへ差分を寄せるかで周波数応答がわずかに変わるため、
+    # DC補正後の阻止域最大が最も良くなるpairを選ぶ。
+    best_coefficients: list[int] | None = None
+    best_stopband_db = 0.0
+    for pair_index in range(pair_count):
+        candidate = quantized.copy()
+        index = 2 * pair_index
+        adjusted = candidate[index] + delta
+        if adjusted < minimum or adjusted > limit:
+            continue
+        candidate[index] = adjusted
+        # full tap列も対称に保つため、右側の同じpairも同じ値へそろえる。
+        candidate[taps - 1 - index] = adjusted
+        metrics = measure(candidate, width, sample_rate, passband_hz, stopband_hz)
+        if best_coefficients is None or metrics.stopband_max_db < best_stopband_db:
+            best_coefficients = candidate
+            best_stopband_db = metrics.stopband_max_db
+
+    if best_coefficients is None:
+        raise ValueError("pair sum normalization exceeded the coefficient range")
+    return best_coefficients
 
 
 def response_db(coefficients: list[float], frequency: float) -> float:
@@ -134,7 +174,7 @@ def find_taps(
 ) -> tuple[int, list[int], Metrics]:
     for taps in range(7, 128, 4):
         floating = design_halfband(taps, beta)
-        integer = quantize(floating, coefficient_width)
+        integer = quantize(floating, coefficient_width, sample_rate, passband_hz, stopband_hz)
         metrics = measure(integer, coefficient_width, sample_rate, passband_hz, stopband_hz)
         if metrics.passband_ripple_db <= passband_limit_db and metrics.stopband_max_db <= -stopband_limit_db:
             return taps, integer, metrics
@@ -166,7 +206,7 @@ def main() -> None:
     else:
         taps = args.taps
         floating = design_halfband(taps, args.beta)
-        coefficients = quantize(floating, args.coefficient_width)
+        coefficients = quantize(floating, args.coefficient_width, args.sample_rate, args.passband, args.stopband)
         metrics = measure(
             coefficients,
             args.coefficient_width,

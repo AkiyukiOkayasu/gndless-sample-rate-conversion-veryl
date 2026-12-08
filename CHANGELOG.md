@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.4] - 2026-12-08
+
+### Fixed
+
+- `Halfband103Q1_17` / `Halfband39Q1_17`のpair和を2^16へ正規化し、even相のDCゲインを1にした。量子化誤差による44.1/88.2/176.4 kHzのDCリップルを除去する
+- `tools/design_halfband_coefficients.py`で量子化後にpair和を2^16へ再正規化し、full tap列も対称に保つようにした
+
+### Changed
+
+- `HalfbandUpsampler`のDC応答テスト期待値を、正規化後のeven相ゲイン1へ更新した
+- DC補正の差分を阻止域が最も良くなるpairへ寄せた。103 tap setは12から13、39 tap setは-7122から-7123へ変更し、103 tap setの阻止域最大は-80.07から-81.76 dBへ改善する
+
 ## [0.4.3] - 2026-10-27
 
 ### Fixed

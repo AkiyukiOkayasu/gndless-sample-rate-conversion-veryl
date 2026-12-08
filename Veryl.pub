@@ -27,3 +27,7 @@ revision = "56baa040769ee02aa37de89fa4d1bca6fa9f27fe"
 [[releases]]
 version = "0.4.3"
 revision = "28417cce6a20df159ce17225f6d387bafe08027d"
+
+[[releases]]
+version = "0.4.4"
+revision = "8f23bb8bb18ceceab6055c20dc36a7062a706232"
